@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar System at Scale</title>
+  <meta name="description" content="Project a true-to-scale model of the Solar System (sizes and distances) onto any place on Earth.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/style.css?v=11">
+</head>
+<body>
+  <aside id="panel">
+    <header class="panel-head">
+      <h1>Solar System <span>at Scale</span></h1>
+      <p>Lay a true-to-scale Solar System over any place on Earth, then walk it.</p>
+    </header>
+
+    <section>
+      <h2><span class="step">1</span>Find a place</h2>
+      <form id="searchForm" class="row">
+        <input id="searchInput" type="search" placeholder="City, park, address…" autocomplete="off">
+        <button type="submit" class="btn">Search</button>
+      </form>
+      <ul id="searchResults" class="results"></ul>
+      <form id="coordForm" class="row coord-row">
+        <input id="coordInput" type="text" inputmode="text" autocomplete="off" spellcheck="false"
+               placeholder="Lat, Lng — e.g. 20.5888, -100.3899" aria-label="Latitude and longitude">
+        <button type="submit" class="btn" title="Go to these coordinates">Go</button>
+        <button type="button" id="coordSunBtn" class="btn" title="Place the Sun at these coordinates">☀ Sun here</button>
+      </form>
+      <p class="field-msg" id="coordMsg" hidden></p>
+      <div class="row tight">
+        <button id="locateBtn" class="btn ghost small" type="button">📍 Use my location</button>
+        <button id="pickSunBtn" class="btn ghost small" type="button" aria-pressed="false">☀ Pick Sun position on map</button>
+      </div>
+      <p class="hint">Tip: right-click (or long-press) anywhere on the map to see its coordinates or place the Sun there.</p>
+    </section>
+
+    <section>
+      <h2><span class="step">2</span>Choose the scale</h2>
+      <label class="field">
+        <span>Set the size of…</span>
+        <select id="refSelect">
+          <option value="sun">the Sun (diameter)</option>
+          <option value="earth">the Earth (diameter)</option>
+          <option value="jupiter">Jupiter (diameter)</option>
+          <option value="neptune">Sun → Neptune distance</option>
+        </select>
+      </label>
+      <div class="row">
+        <input id="refValue" type="number" min="0" step="any" value="1" aria-label="Size">
+        <select id="refUnit" aria-label="Unit">
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m" selected>m</option>
+          <option value="km">km</option>
+        </select>
+      </div>
+      <div class="chips" id="presets">
+        <button type="button" class="chip" data-ref="earth" data-val="1" data-unit="cm">Earth = 1 cm</button>
+        <button type="button" class="chip" data-ref="sun" data-val="1" data-unit="m">Sun = 1 m</button>
+        <button type="button" class="chip" data-ref="neptune" data-val="1" data-unit="km">Neptune at 1 km</button>
+        <button type="button" class="chip" data-ref="neptune" data-val="50" data-unit="km">Neptune at 50 km</button>
+        <button type="button" class="chip" data-scale="1e-6">1 : 1 million</button>
+      </div>
+      <button id="fitBtn" class="btn ghost small" type="button">⤢ Fit to current view</button>
+    </section>
+
+    <section>
+      <h2><span class="step">3</span>Arrange the planets</h2>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="layout" value="today" checked><span>Real positions</span></label>
+        <label><input type="radio" name="layout" value="aligned"><span>In a line</span></label>
+      </div>
+      <label class="check-row" id="trueOrbitsField" hidden>
+        <input id="optTrueOrbits" type="checkbox">
+        <span><b>True orbits</b> — planets stay in a line, each at its real distance from the Sun on the chosen date, on its true elliptical orbit</span>
+      </label>
+      <label class="field" id="dateField">
+        <span>Date (orbits &amp; positions)</span>
+        <input id="dateInput" type="date">
+      </label>
+      <label class="field">
+        <span>Rotation <output id="rotOut">90°</output></span>
+        <input id="rotInput" type="range" min="0" max="359" value="90">
+      </label>
+      <div class="checks">
+        <label><input id="optOrbits" type="checkbox" checked> Orbits</label>
+        <label><input id="optLabels" type="checkbox" checked> Labels</label>
+        <label><input id="optPluto" type="checkbox" checked> Pluto</label>
+        <label><input id="optBelt" type="checkbox" checked> Asteroid belt</label>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button id="goBtn" class="btn primary" type="button">🚀 Project the Solar System</button>
+      <div class="row tight" id="liveControls" hidden>
+        <button class="btn ghost small" data-mul="0.5" type="button" title="Half size">½×</button>
+        <button class="btn ghost small" data-mul="0.9" type="button" title="Shrink 10%">−10%</button>
+        <button class="btn ghost small" data-mul="1.1111111" type="button" title="Grow 10%">+10%</button>
+        <button class="btn ghost small" data-mul="2" type="button" title="Double size">2×</button>
+      </div>
+      <div class="row tight" id="liveControls2" hidden>
+        <button id="hereBtn" class="btn ghost small" type="button">⌖ Move to map center</button>
+        <button id="shareBtn" class="btn ghost small" type="button">🔗 Copy link</button>
+        <button id="clearBtn" class="btn ghost small danger" type="button">✕ Clear</button>
+      </div>
+      <p class="hint" id="dragHint" hidden>Drag <b>☀</b> to move the system. Drag <b>⤡</b> away from or toward the Sun to resize, around it to rotate. It stays close to the Sun when you zoom in.</p>
+    </section>
+
+    <section id="dataSection" hidden>
+      <h2>Projection data</h2>
+      <div id="warning" class="warning" hidden></div>
+      <dl class="stats" id="stats"></dl>
+      <div class="table-wrap">
+        <table id="bodyTable">
+          <thead><tr><th>Body</th><th>Size</th><th>From Sun</th><th>Walk</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">Walking times assume 5 km/h in a straight line from the Sun. Tap a planet on the map for details.</p>
+    </section>
+
+    <section id="styleSection">
+      <h2>Appearance</h2>
+      <label class="field">
+        <span>Planet colors</span>
+        <select id="schemeSelect">
+          <option value="natural">Natural</option>
+          <option value="rainbow">Rainbow</option>
+          <option value="viridis">Viridis</option>
+          <option value="plasma">Plasma</option>
+          <option value="turbo">Turbo</option>
+          <option value="pastel">Pastel</option>
+          <option value="white">All white</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <div class="scheme-preview" id="schemePreview" aria-hidden="true"></div>
+      <div class="color-grid" id="colorGrid"></div>
+      <label class="field">
+        <span>Orbit line width <output id="owOut">2 px</output></span>
+        <input id="owInput" type="range" min="0.5" max="8" step="0.5" value="2">
+      </label>
+      <label class="check-row">
+        <input id="optCasing" type="checkbox" checked>
+        <span><b>Dark outline</b> under orbits (helps on light maps)</span>
+      </label>
+      <button id="resetStyleBtn" class="btn ghost small" type="button">↺ Reset appearance</button>
+    </section>
+
+    <footer class="panel-foot">
+      Base maps © Esri and contributors · Planet positions from JPL Keplerian elements (approximate, valid 1800–2050).
+    </footer>
+  </aside>
+
+  <button id="panelToggle" class="panel-toggle" type="button" aria-label="Toggle panel">☰</button>
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/data.js?v=11"></script>
+  <script src="js/astro.js?v=11"></script>
+  <script src="js/geo.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
+</body>
+</html>
